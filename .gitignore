@@ -1,2 +1,3 @@
 __pycache__/
-checkpoints/
+checkpoints/*
+!checkpoints/model_iter100.pth
