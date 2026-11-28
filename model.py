@@ -96,12 +96,14 @@ class DaDaYunQiModel(nn.Module):
         """
         self.eval()  # 确保在评估模式
         with torch.no_grad():
-            x = torch.tensor(observation, dtype=torch.float32).unsqueeze(0)
+            # 获取模型所在设备
+            device = next(self.parameters()).device
+            x = torch.tensor(observation, dtype=torch.float32).unsqueeze(0).to(device)
             policy_logits, _ = self.forward(x)
             
-            mask = torch.tensor(valid_moves_mask, dtype=torch.float32).unsqueeze(0)
+            mask = torch.tensor(valid_moves_mask, dtype=torch.float32).unsqueeze(0).to(device)
             masked_logits = policy_logits + (1 - mask) * -1e10  # 无效动作概率设为极小值
-            probs = F.softmax(masked_logits, dim=1).squeeze(0).numpy()
+            probs = F.softmax(masked_logits, dim=1).squeeze(0).cpu().numpy()
             
         return probs
 
@@ -116,7 +118,9 @@ class DaDaYunQiModel(nn.Module):
         """
         self.eval()  # 确保在评估模式
         with torch.no_grad():
-            x = torch.tensor(observation, dtype=torch.float32).unsqueeze(0)
+            # 获取模型所在设备
+            device = next(self.parameters()).device
+            x = torch.tensor(observation, dtype=torch.float32).unsqueeze(0).to(device)
             _, value = self.forward(x)
             return value.item()
 

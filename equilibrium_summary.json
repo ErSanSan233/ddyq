@@ -1,0 +1,40 @@
+{
+  "solve_seconds": 14.381399154663086,
+  "verification": {
+    "initial_value": -0.0,
+    "max_symmetry_violation": 4.440892098500626e-16,
+    "max_diagonal_violation": 0.0,
+    "sure_win_violation": 0.0,
+    "max_abs_value": 1.000000000000003,
+    "num_states": 12221,
+    "stationary_from": 37
+  },
+  "eval_equilibrium_vs_random": {
+    "games": 400,
+    "win_rate": 0.9,
+    "loss_rate": 0.1,
+    "draw_rate": 0.0,
+    "mean_payoff": 0.8
+  },
+  "eval_random_vs_equilibrium": {
+    "games": 400,
+    "win_rate": 0.105,
+    "loss_rate": 0.895,
+    "draw_rate": 0.0,
+    "mean_payoff": -0.79
+  },
+  "eval_equilibrium_self_play": {
+    "games": 400,
+    "win_rate": 0.5275,
+    "loss_rate": 0.4725,
+    "draw_rate": 0.0,
+    "mean_payoff": 0.055
+  },
+  "eval_random_baseline": {
+    "games": 400,
+    "win_rate": 0.5525,
+    "loss_rate": 0.4475,
+    "draw_rate": 0.0,
+    "mean_payoff": 0.105
+  }
+}

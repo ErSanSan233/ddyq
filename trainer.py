@@ -65,34 +65,22 @@ class Trainer:
                 # 执行双方动作
                 state, done, winner = env.step(move1, move2)
             
-            # 计算基于回合数的奖励
-            num_turns = len(state.history)
-            max_turns = env.MAX_TURNS
-            
+            # 零和终局收益：胜 +1，负 -1，平局 0。
+            # 说明：原实现使用"胜 [1,2] / 负 [-2,-1] / 平 -0.5"的回合数动态奖励，
+            # 存在两个问题：(1) 平局双方各扣 0.5 不是零和，无法定义极小极大最优策略；
+            # (2) 目标值超出模型价值头 tanh 的 [-1,1] 输出范围，价值损失无法收敛。
+            # 现统一为与精确求解器一致的原始零和收益，价值头范围恰好匹配。
             if winner == 1:
-                # 获胜：回合数越少，奖励越高
-                # 公式：1.0 + (max_turns - num_turns) / max_turns
-                # 范围：[1.0, 2.0]
-                value = 1.0 + (max_turns - num_turns) / max_turns
+                value = 1.0
             elif winner == 2:
-                # 失败：回合数越多（坚持越久），惩罚越低
-                # 公式：-2.0 + num_turns / max_turns
-                # 范围：[-2.0, -1.0]
-                value = -2.0 + num_turns / max_turns
+                value = -1.0
             else:
-                # 平局
-                value = -0.5
-            
-            # 为双方分配奖励
-            # game_data格式: [(obs1, probs1), (obs2, probs2), (obs1, probs1), (obs2, probs2), ...]
+                value = 0.0
+
+            # 为双方分配收益（玩家2 的收益恒为玩家1 的相反数，平局时为 0）
+            # game_data格式: [(obs1, probs1), (obs2, probs2), ...]，偶数索引为玩家1
             for i, (obs, probs) in enumerate(game_data):
-                # 偶数索引是玩家1的数据，奇数索引是玩家2的数据
-                if i % 2 == 0:
-                    # 玩家1的视角
-                    self.buffer.append((obs, probs, value))
-                else:
-                    # 玩家2的视角（奖励是玩家1的相反数）
-                    self.buffer.append((obs, probs, -value))
+                self.buffer.append((obs, probs, value if i % 2 == 0 else -value))
             
             if (game_idx + 1) % 1 == 0:
                 num_turns = len(state.history)
@@ -121,10 +109,10 @@ class Trainer:
             batch_probs.append(probs)
             batch_values.append(value)
         
-        # 转换为张量
-        batch_obs = torch.tensor(batch_obs, dtype=torch.float32).to(self.device)
-        batch_probs = torch.tensor(batch_probs, dtype=torch.float32).to(self.device)
-        batch_values = torch.tensor(batch_values, dtype=torch.float32).unsqueeze(1).to(self.device)
+        # 转换为张量（优化：先转换为numpy数组）
+        batch_obs = torch.tensor(np.array(batch_obs), dtype=torch.float32).to(self.device)
+        batch_probs = torch.tensor(np.array(batch_probs), dtype=torch.float32).to(self.device)
+        batch_values = torch.tensor(np.array(batch_values), dtype=torch.float32).unsqueeze(1).to(self.device)
         
         # 训练模式
         self.model.train()
@@ -205,7 +193,7 @@ def train():
     
     print("开始训练...")
     
-    for iteration in range(100):
+    for iteration in range(1000):
         print(f"\n=== 迭代 {iteration+1} ===")
         
         print("1. 生成自我博弈数据...")
@@ -226,8 +214,8 @@ def train():
         win_rate = trainer.evaluate(num_games=5)
         print(f"   胜率: {win_rate:.2f}")
         
-        # 每10次迭代保存一个模型
-        if (iteration + 1) % 10 == 0:
+        # 每100次迭代保存一个模型
+        if (iteration + 1) % 100 == 0:
             print("4. 保存模型...")
             checkpoint_path = f"checkpoints/model_iter{iteration+1}.pth"
             trainer.save_checkpoint(checkpoint_path)

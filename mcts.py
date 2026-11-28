@@ -1,3 +1,10 @@
+"""MCTS 玩家（对照管线）。
+
+注意：本实现沿用面向轮流行动博弈的 AlphaZero 写法——节点扩展时随机采样一个
+对手动作并固定，回溯时逐层取负。在双方同时行动的博弈中，这不是纳什均衡求解器，
+其结果不应被视为最优策略。项目的精确均衡解请见 solver.py。
+"""
+
 import math
 import numpy as np
 from game import Move, DaDaYunQiEnv, GameState

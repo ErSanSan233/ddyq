@@ -84,6 +84,68 @@ DEFENSE_TABLE = {
 }
 
 
+def resolve_combat(move1: Move, move2: Move) -> Optional[int]:
+    """判定一回合的胜负（纯函数，不处理能量与回合数）。
+
+    Returns:
+        获胜方ID（1/2）；返回 None 表示本回合无人获胜，游戏继续。
+        注意：双方攻击能量相同、或双方同出终极攻击，都属于"本回合无胜负"，
+        并不是终局平局；唯一的终局平局是达到最大回合数。
+    """
+    # 处理终极攻击
+    if move1 == Move.TIAN_BENG_DI_LIE_SHAN_GUANG_BO:
+        if move2 == Move.TIAN_BENG_DI_LIE_SHAN_GUANG_BO:
+            return None  # 双方都用终极攻击，本回合无胜负
+        return 1
+
+    if move2 == Move.TIAN_BENG_DI_LIE_SHAN_GUANG_BO:
+        return 2
+
+    # 双方都攻击
+    if move1.is_attack and move2.is_attack:
+        if move1.energy_cost > move2.energy_cost:
+            return 1
+        elif move2.energy_cost > move1.energy_cost:
+            return 2
+        else:
+            return None  # 能量相同，本回合无胜负
+
+    # 只有玩家1攻击
+    if move1.is_attack:
+        if move2 in DEFENSE_TABLE.get(move1, set()):
+            return None  # 被防御
+        else:
+            return 1
+
+    # 只有玩家2攻击
+    if move2.is_attack:
+        if move1 in DEFENSE_TABLE.get(move2, set()):
+            return None  # 被防御
+        else:
+            return 2
+
+    # 双方都不攻击（防御或运气）
+    return None
+
+
+def resolve_turn(e1: int, e2: int, move1: Move, move2: Move, max_energy: int = 10):
+    """计算一回合结束后的双方能量与胜负（纯函数，规则的唯一来源）。
+
+    环境与精确求解器都调用本函数，避免两处规则实现不一致。
+
+    Returns:
+        (新的玩家1能量, 新的玩家2能量, 获胜方ID或None)
+    """
+    ne1 = e1 - move1.energy_cost
+    ne2 = e2 - move2.energy_cost
+    if move1 == Move.YUN_QI:
+        ne1 = min(ne1 + 1, max_energy)
+    if move2 == Move.YUN_QI:
+        ne2 = min(ne2 + 1, max_energy)
+    winner = resolve_combat(move1, move2)
+    return ne1, ne2, winner
+
+
 @dataclass
 class GameState:
     """游戏状态类"""
@@ -145,9 +207,10 @@ class GameState:
         
         # 直接使用数值，不使用one-hot
         # 输入维度：3维 [自身能量, 对手能量, 回合数]
+        # 能量上限为 MAX_ENERGY=10，此前截断到 9 会使 9 点与 10 点能量无法区分。
         obs = np.array([
-            min(my_energy, 9),    # 自身能量 (0-9)
-            min(opp_energy, 9),   # 对手能量 (0-9)
+            min(my_energy, 10),   # 自身能量 (0-10)
+            min(opp_energy, 10),  # 对手能量 (0-10)
             min(num_turns, 99)    # 回合数 (0-99)
         ], dtype=np.float32)
         
@@ -240,22 +303,12 @@ class DaDaYunQiEnv:
             self.state.winner = None  # 平局
             return self.state.copy(), True, None
 
-        # 消耗能量
-        self.state.player1_energy -= move1.energy_cost
-        self.state.player2_energy -= move2.energy_cost
-
-        # 处理运气招式（积攒能量）
-        if move1 == Move.YUN_QI:
-            self.state.player1_energy = min(
-                self.state.player1_energy + 1, self.MAX_ENERGY
-            )
-        if move2 == Move.YUN_QI:
-            self.state.player2_energy = min(
-                self.state.player2_energy + 1, self.MAX_ENERGY
-            )
-
-        # 判定战斗结果
-        result = self._resolve_combat(move1, move2)
+        # 消耗能量、积攒能量并判定胜负（规则的唯一来源，与精确求解器共用）
+        ne1, ne2, result = resolve_turn(
+            e1, e2, move1, move2, max_energy=self.MAX_ENERGY
+        )
+        self.state.player1_energy = ne1
+        self.state.player2_energy = ne2
 
         if result is not None:
             self.state.is_terminal = True
@@ -263,51 +316,6 @@ class DaDaYunQiEnv:
             return self.state.copy(), True, result
 
         return self.state.copy(), False, None
-
-    def _resolve_combat(self, move1: Move, move2: Move) -> Optional[int]:
-        """判定战斗结果
-        
-        Args:
-            move1: 玩家1的招式
-            move2: 玩家2的招式
-            
-        Returns:
-            获胜方ID（1/2/None）
-        """
-        # 处理终极攻击
-        if move1 == Move.TIAN_BENG_DI_LIE_SHAN_GUANG_BO:
-            if move2 == Move.TIAN_BENG_DI_LIE_SHAN_GUANG_BO:
-                return None  # 双方都用终极攻击，平局
-            return 1
-
-        if move2 == Move.TIAN_BENG_DI_LIE_SHAN_GUANG_BO:
-            return 2
-
-        # 双方都攻击
-        if move1.is_attack and move2.is_attack:
-            if move1.energy_cost > move2.energy_cost:
-                return 1
-            elif move2.energy_cost > move1.energy_cost:
-                return 2
-            else:
-                return None  # 能量相同，平局
-
-        # 只有玩家1攻击
-        if move1.is_attack:
-            if move2 in DEFENSE_TABLE.get(move1, set()):
-                return None  # 被防御
-            else:
-                return 1
-
-        # 只有玩家2攻击
-        if move2.is_attack:
-            if move1 in DEFENSE_TABLE.get(move2, set()):
-                return None  # 被防御
-            else:
-                return 2
-
-        # 双方都不攻击（防御或运气）
-        return None
 
     def simulate(self, move1: Move, move2: Move) -> Tuple[GameState, bool, Optional[int]]:
         """模拟一步游戏（不改变当前状态）
