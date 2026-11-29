@@ -3,3 +3,6 @@ checkpoints/*
 !checkpoints/model_iter100.pth
 
 key.md
+
+# WorkBuddy 内部对话、记忆与工作区数据
+.workbuddy/
